@@ -15,17 +15,27 @@
   .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
   label { font-weight:700; display:block; margin-bottom:8px; }
   .row { display:flex; gap:8px; }
-  input[type=text] { flex:1; font-size:22px; padding:10px 12px; border:2px solid var(--mid); border-radius:8px; font-family:Consolas, monospace; }
+  input[type=text] { flex:1; min-width:0; font-size:22px; padding:10px 12px; border:2px solid var(--mid); border-radius:8px; font-family:Consolas, monospace; }
   button { font-size:15px; padding:0 14px; border:2px solid var(--mid); background:#fff; color:var(--mid); border-radius:8px; cursor:pointer; font-weight:700; }
   .bar { height:18px; background:#e3e8ef; border-radius:9px; overflow:hidden; margin:16px 0 8px; }
   .fill { height:100%; width:0; transition:width .25s, background .25s; }
   .time { font-size:24px; font-weight:800; margin:4px 0 2px; }
   .sub { color:#5a6b80; font-size:14px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); border-left:5px solid #9aa7b8; border-radius:8px; padding:5px 9px; font-size:14px; background:#f7f9fc; line-height:1.35; }
+  .chip b { font-family:Consolas, monospace; font-size:16px; white-space:pre; }
+  .chip em { display:block; font-style:normal; color:#5a6b80; font-size:12px; }
+  .chip.k-word, .chip.k-guess { border-left-color:var(--gold); }
+  .chip.k-year, .chip.k-seq, .chip.k-repeat, .chip.k-digits, .chip.k-edge { border-left-color:#C0392B; }
+  .chip.k-bf { border-left-color:#2E8B57; }
+  .total { margin-top:10px; font-size:14px; color:#5a6b80; }
   ul.checks { list-style:none; padding:0; margin:0; }
   ul.checks li { padding:6px 0; border-bottom:1px solid #eef1f5; font-size:16px; }
   ul.checks li:last-child { border-bottom:none; }
-  .ok::before { content:"✅ "; } .no::before { content:"⬜ "; } .bad::before { content:"⚠️ "; }
+  .ok::before { content:"✅ "; } .no::before { content:"⬜ "; } .bad::before { content:"⚠️ "; } .info::before { content:"💡 "; }
   .bad { color:#C0392B; font-weight:700; }
+  .info { color:#6b4e00; }
   table { width:100%; border-collapse:collapse; font-size:15px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
   th { background:var(--mid); color:#fff; }
@@ -45,7 +55,13 @@
     </div>
     <div class="bar"><div class="fill" id="fill"></div></div>
     <div class="time" id="time">–</div>
-    <div class="sub">ennyi idő alatt találná ki egy erős számítógép, ha másodpercenként 10 milliárd próbálkozásra képes</div>
+    <div class="sub">ennyi idő alatt találná ki egy erős számítógép, ha másodpercenként 10 milliárd tippet próbál ki – és okosan tippel</div>
+  </section>
+
+  <section class="card" id="partsCard" hidden>
+    <h2>Így bontja részekre a támadó</h2>
+    <div class="chips" id="chips"></div>
+    <div class="total" id="total"></div>
   </section>
 
   <section class="card">
@@ -57,36 +73,138 @@
       <thead><tr><th>Kipróbált jelszó</th><th>Hossz</th><th>Feltörési idő</th></tr></thead>
       <tbody id="log"><tr><td colspan="3" class="sub">Nyomd meg a „Rögzít” gombot, hogy össze tudd hasonlítani a próbálkozásaidat.</td></tr></tbody>
     </table>
-    <p class="note">A becslés leegyszerűsített: valódi támadók okosabban is próbálkoznak, ezért a valóságban a gyenge jelszavak még gyorsabban dőlnek el.</p>
+    <p class="note">Hogyan számol az oldal? A támadó nem betűnként próbálgat vakon, hanem először szavakat, neveket, évszámokat, sorozatokat (123, qwertz) és betű→szám cseréket (c1c@) próbál. Az oldal megkeresi, melyik részre melyik trükk a leggyorsabb, és összeszorozza a részek tippjeinek számát. Ez is csak becslés: a valódi támadóknak kiszivárgott jelszólistáik is vannak, ezért a valóságban a gyenge jelszavak még gyorsabban dőlnek el.</p>
   </section>
 </main>
 <script>
-const COMMON = ['jelszo','jelszó','password','passw','qwert','asdf','123','abc','admin','szeret','bodri','bence','alma','cica','kutya','foci','iloveyou','minecraft','blokkvilag','blokkvilág','titok'];
+// ENGINE START
 const RATE = 1e10;
-const pw = document.getElementById('pw'), fill = document.getElementById('fill'), timeEl = document.getElementById('time'),
-      checks = document.getElementById('checks'), log = document.getElementById('log');
-let logged = false;
+// Szólisták ékezet nélkül. A szám: hány tipp (10 hatványa) kell, hogy a támadó szótárából sorra kerüljön.
+const TIERS = [
+  [1.3, `jelszo password passw pass admin titok qwerty qwertz iloveyou szeretlek szerelem minecraft fortnite roblox
+         blokkvilag pokemon football foci monkey dragon master letmein welcome sunshine princess hello szia hali love baby
+         correct horse battery staple a az es egy ez nem igen`],
+  [3, `bence mate mark levente adam david daniel balint marcell dominik gergo peter laszlo istvan janos zoltan gabor andras
+       tamas attila milan noel oliver zalan benedek botond aron barnabas kristof anna hanna zoe lili luca jazmin emma
+       boglarka nora zsofia reka petra eszter kata katalin maria eva erzsebet judit ildiko zsuzsa marton bodri bloki buksi
+       morzsa cirmi mirci mica foltos pamacs maci bogyo babo frakk vuk lajos bela cica cicus macska kutya kutyus nyuszi
+       medve alma`],
+  [4, `lo eger horcsog papagaj teknos kigyo sarkany unikornis panda majom zsiraf elefant pingvin bagoly galamb csiga bogar
+       pillango mehecske farkas roka oroszlan tigris sas hal capa delfin kecske birka malac tehen csirke kakas liba
+       piros kek zold sarga fekete feher lila rozsaszin narancs barna szurke arany ezust
+       korte szilva barack eper malna citrom banan dinnye csoki csokolade pizza fagyi torta kenyer sajt tej viz tuz fold
+       levego nap hold csillag eg felho eso ho szel vihar villam virag rozsa tulipan fa erdo hegy to tenger folyo sziget
+       haz kert ajto ablak asztal szek agy konyv toll ceruza iskola tanar osztaly auto bicikli roller vonat hajo repulo
+       gitar zongora dob zene labda jatek film mese sorozat telefon gep szamitogep internet budapest magyar magyarorszag
+       zugliget balaton duna europa szeret szep jo rossz nagy kicsi uj regi gyors lassu okos vicces boldog szomoru
+       repul fut ugrik eszik iszik alszik megy jon ket harom negy ot hat het nyolc kilenc tiz szaz ezer en te mi ti
+       anya apa mama papa nagyi testver barat baratno csalad sport kosar edzes uszas tanc nyar tel tavasz osz hetfo
+       pentek vasarnap reggel este ejszaka kiraly kiralyno herceg tunder varazslo robot kalap cipo polo szoba ora
+       cat dog game girl boy super best cool life happy blue red black magic shadow king queen star angel`],
+];
+const DICT = new Map();
+for (const [c, list] of TIERS) for (const w of list.split(/\s+/)) if (w && !DICT.has(w)) DICT.set(w, c);
+const MAXW = Math.max(...[...DICT.keys()].map(w => w.length));
+const ACC = { 'á':'a','é':'e','í':'i','ó':'o','ö':'o','ő':'o','ú':'u','ü':'u','ű':'u' };
+const LEET = { '0':'o','1':'i','3':'e','4':'a','5':'s','7':'t','@':'a','$':'s' };
+const ROWS = ['qwertzuiop','qwertyuiop','asdfghjkl','yxcvbnm','zxcvbnm','abcdefghijklmnopqrstuvwxyz','01234567890'];
+const SEQS = ROWS.concat(ROWS.map(r => [...r].reverse().join('')));
+const L10 = Math.log10;
 
-function analyse(s) {
-  const low = s.toLowerCase();
-  const has = { lower:/[a-záéíóöőúüű]/.test(s), upper:/[A-ZÁÉÍÓÖŐÚÜŰ]/.test(s), digit:/\d/.test(s), sym:/[^A-Za-z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ\s]/.test(s), space:/\s/.test(s) };
-  let pool = (has.lower?26:0) + (has.upper?26:0) + (has.digit?10:0) + (has.sym?33:0) + (has.space?1:0);
-  if (/[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(s)) pool += 9;
-  const word = COMMON.find(w => low.includes(w));
-  const year = /(19|20)\d\d/.test(s);
-  const repeat = /(.)\1\1/.test(s);
-  let len = [...s].length;
-  let effLen = len;
-  if (word) effLen -= word.length - 1;
-  if (year) effLen -= 3;
-  if (repeat) effLen -= 2;
-  effLen = Math.max(effLen, 0);
-  const log10 = effLen * Math.log10(Math.max(pool, 1)) - Math.log10(RATE);
-  return { has, len, word, year, repeat, secondsLog10: log10 };
+// Szónak látszik-e egy ismeretlen betűsor (magánhangzók és mássalhangzók váltakoznak)?
+function wordLike(w) {
+  if (!/^[a-z]+$/.test(w)) return false;
+  const c = w.replace(/dzs|cs|dz|gy|ly|ny|sz|ty|zs|ch|sh|th|ph|ck/g, 'C');
+  if (/[^aeiouy]{4}/.test(c) || /[aeiouy]{3}/.test(c)) return false;
+  if ((c.match(/[^aeiouy]{3}/g) || []).some(r => !/[rlnstC]/.test(r))) return false;
+  const v = (c.match(/[aeiouy]/g) || []).length / c.length;
+  return v >= 0.3 && v <= 0.7;
 }
 
+function charInfo(s) {
+  return [...s].map(ch => {
+    const lo = ch.toLowerCase(), base = ACC[lo] || lo;
+    return { ch, base, norm: LEET[base] || base, letter: /\p{L}/u.test(ch), digit: /\d/.test(ch),
+             upper: ch !== lo, acc: lo in ACC, leet: base in LEET };
+  });
+}
+
+function candidates(cs, i, j, bf) {
+  const seg = cs.slice(i, j), len = j - i, n = cs.length, out = [];
+  const raw = seg.map(c => c.ch).join(''), base = seg.map(c => c.base).join(''), norm = seg.map(c => c.norm).join('');
+  const T = (type, cost, extra) => out.push({ i, j, raw, type, cost, ...extra });
+  if (len === 1) T('bf', bf);
+  const letters = seg.filter(c => c.letter).length, ups = seg.filter(c => c.upper).length;
+  const leets = seg.filter(c => c.leet && !c.letter).length;
+  if (letters && seg.every(c => c.letter || c.leet) && leets <= len / 2) {
+    let caseCost = 0, caseKind = '';
+    if (ups === letters && ups) { caseCost = 0.3; caseKind = 'all'; }
+    else if (ups === 1 && seg[0].upper) { caseCost = 0.3; caseKind = 'first'; }
+    else if (ups) { caseCost = 0.3 * letters; caseKind = 'mixed'; }
+    const mod = caseCost + 0.3 * leets + (seg.some(c => c.acc) ? 0.3 : 0);
+    if (DICT.has(norm)) T('word', DICT.get(norm) + mod, { leets, caseKind, top: DICT.get(norm) < 2 });
+    else if (len >= 4 && len <= 10 && wordLike(norm)) T('guess', 5 + 0.2 * len + mod, { leets, caseKind });
+  }
+  if (seg.every(c => c.digit)) {
+    if (len === 4 && /^(19[3-9]\d|20[0-3]\d)$/.test(raw)) T('year', 2.2);
+    if (len >= 2) T('digits', len);
+  }
+  if (len >= 3 && SEQS.some(r => r.includes(base))) T('seq', 1.5 + L10(len) + (ups ? 0.3 : 0));
+  if (len >= 3 && seg.every(c => c.ch === seg[0].ch)) T('repeat', bf + L10(len));
+  if ((i === 0 || j === n) && len <= 3 && seg.every(c => !c.letter && !c.digit && !/\s/.test(c.ch))) T('edge', len);
+  return out;
+}
+
+// A legolcsóbb (a támadónak leggyorsabb) felbontás keresése.
+function decompose(cs, bf) {
+  const n = cs.length, best = Array(n + 1).fill(Infinity), back = Array(n + 1);
+  best[0] = 0;
+  for (let j = 1; j <= n; j++)
+    for (let i = 0; i < j; i++) {
+      if (best[i] === Infinity) continue;
+      for (const t of candidates(cs, i, j, bf)) {
+        const c = best[i] + t.cost;
+        if (c < best[j]) { best[j] = c; back[j] = t; }
+      }
+    }
+  const toks = [];
+  for (let j = n; j > 0; j = back[j].i) toks.unshift(back[j]);
+  return { cost: best[n], toks };
+}
+
+// Ugyanazzal a jellel elválasztott szavak (pl. lila-szék-gitár): az elválasztót csak egyszer kell kitalálni.
+function bestSplit(cs, bf) {
+  let best = decompose(cs, bf);
+  const seps = new Set(cs.filter(c => !c.letter && !c.digit).map(c => c.ch));
+  for (const sp of seps) {
+    const parts = [[]];
+    for (const c of cs) c.ch === sp ? parts.push([]) : parts[parts.length - 1].push(c);
+    if (parts.length < 3 || parts.some(p => !p.length)) continue;
+    let cost = 1.2; const toks = [];
+    parts.forEach((p, k) => {
+      const d = decompose(p, bf); cost += d.cost; toks.push(...d.toks);
+      if (k < parts.length - 1) toks.push({ raw: sp, type: 'sep', cost: k ? 0 : 1.2 });
+    });
+    if (cost < best.cost) best = { cost, toks };
+  }
+  return best;
+}
+
+function analyse(s) {
+  const has = { lower:/[a-záéíóöőúüű]/.test(s), upper:/[A-ZÁÉÍÓÖŐÚÜŰ]/.test(s), digit:/\d/.test(s),
+                sym:/[^A-Za-z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ\s]/.test(s), space:/\s/.test(s) };
+  let pool = (has.lower?26:0) + (has.upper?26:0) + (has.digit?10:0) + (has.sym?33:0) + (has.space?1:0);
+  if (/[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(s)) pool += 9;
+  const cs = charInfo(s);
+  const { cost, toks } = bestSplit(cs, L10(Math.max(pool, 2)));
+  const ups = cs.map((c, k) => c.upper ? k : -1).filter(k => k >= 0);
+  return { has, len: cs.length, toks, upperOnlyFirst: ups.length === 1 && ups[0] === 0,
+           guessesLog10: cost, secondsLog10: cost - L10(RATE) };
+}
+// ENGINE END
+
 function human(l) {
-  if (!isFinite(l) || l < -1) return 'azonnal (kevesebb mint 1 másodperc)';
+  if (!isFinite(l) || l < 0) return 'azonnal (kevesebb mint 1 másodperc)';
   const s = Math.pow(10, l);
   const u = [[60,'másodperc'],[60,'perc'],[24,'óra'],[365,'nap'],[1e3,'év'],[1e3,'ezer év'],[1e3,'millió év'],[Infinity,'milliárd év']];
   let v = s, i = 0;
@@ -95,26 +213,82 @@ function human(l) {
   return (v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v).toLocaleString('hu-HU')) + ' ' + u[i][1];
 }
 
+function bigNum(l) {
+  if (l >= 18) return `10<sup>${Math.round(l)}</sup>`;
+  const v = Math.pow(10, l);
+  for (const [d, n] of [[1e15,'billiárd'],[1e12,'billió'],[1e9,'milliárd'],[1e6,'millió'],[1e3,'ezer']])
+    if (v >= d) { const x = v / d; return (x < 10 ? x.toFixed(1).replace('.', ',') : Math.round(x)) + ' ' + n; }
+  return String(Math.max(1, Math.round(v)));
+}
+
+const esc = t => t.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const q = t => `„${esc(t)}”`;
+const LABEL = { word:'ismert szó', guess:'szónak látszik', year:'évszám', digits:'számjegyek', seq:'sorozat',
+                repeat:'ismétlés', edge:'jel a szélén', sep:'elválasztó (csak egyszer kell kitalálni)', bf:'véletlen karakterek' };
+
+function chipsHtml(toks) {
+  const merged = [];
+  for (const t of toks) {
+    const prev = merged[merged.length - 1];
+    if (t.type === 'bf' && prev && prev.type === 'bf') { prev.raw += t.raw; prev.cost += t.cost; }
+    else merged.push({ ...t });
+  }
+  return merged.map(t => {
+    let label = t.type === 'word' && t.top ? 'nagyon gyakori jelszó-részlet' : LABEL[t.type];
+    if (t.caseKind === 'first') label += ' + nagy kezdőbetű';
+    if (t.caseKind === 'all') label += ' + csupa nagybetű';
+    if (t.leets) label += ' + betűcsere';
+    const tips = t.cost >= 0.05 ? `<em>≈ ${bigNum(t.cost)} tipp</em>` : '';
+    return `<span class="chip k-${t.type}"><b>${esc(t.raw).replace(/ /g, '␣')}</b> ${label}${tips}</span>`;
+  }).join('');
+}
+
+function hints(a) {
+  const H = [], t = a.toks;
+  const words = t.filter(x => (x.type === 'word' || x.type === 'guess') && x.raw.length >= 3);
+  const known = words.filter(x => x.type === 'word'), guessed = words.filter(x => x.type === 'guess');
+  if (known.length) H.push(['info', `Ismert szó: ${known.map(x => q(x.raw)).join(', ')} – ez önmagában nem baj, de a támadó szótárból kipróbálja, ezért kevés tippbe kerül. A jelszó többi részének kell erősnek lennie.`]);
+  if (guessed.length) H.push(['info', `Szónak látszó rész: ${guessed.map(x => q(x.raw)).join(', ')} – a támadók sok százezer szavas szótárakkal is próbálkoznak, nem csak a közismert szavakkal.`]);
+  if (words.some(x => x.leets)) H.push(['bad', 'Betű helyett szám vagy jel (pl. 1 → i, @ → a, 0 → o) – ezt a trükköt a támadók automatikusan kipróbálják']);
+  if (t.some(x => x.type === 'year')) H.push(['bad', 'Évszámnak látszó szám van benne – ezt a támadók elsőként próbálják']);
+  const seqs = t.filter(x => x.type === 'seq');
+  if (seqs.length) H.push(['bad', `Sorozat vagy billentyűzetminta: ${seqs.map(x => q(x.raw)).join(', ')}`]);
+  if (t.some(x => x.type === 'repeat')) H.push(['bad', 'Ugyanaz a karakter többször egymás után']);
+  if (a.upperOnlyFirst && words.length) H.push(['bad', 'Csak az első betű nagy – a támadók ezt is elsőként próbálják']);
+  const last = t[t.length - 1];
+  if (t.length >= 2 && words.length && ['digits', 'year', 'edge'].includes(last.type))
+    H.push(['bad', 'A szám vagy jel a végére került – a „szó + szám/jel” mintát a támadók elsőként próbálják']);
+  if (words.length >= 4) H.push(a.secondsLog10 >= 9
+    ? ['ok', 'Jelmondat: több szóból áll – könnyű megjegyezni, nehéz kitalálni']
+    : ['info', 'Több szóból áll – egy-két további, véletlenszerűen választott szóval sokkal erősebb lenne']);
+  return H;
+}
+
+const pw = document.getElementById('pw'), fill = document.getElementById('fill'), timeEl = document.getElementById('time'),
+      checks = document.getElementById('checks'), log = document.getElementById('log'),
+      partsCard = document.getElementById('partsCard'), chips = document.getElementById('chips'), total = document.getElementById('total');
+let logged = false;
+
 function render() {
   const s = pw.value;
-  if (!s) { fill.style.width = '0'; timeEl.textContent = '–'; checks.innerHTML = ''; return; }
+  if (!s) { fill.style.width = '0'; timeEl.textContent = '–'; checks.innerHTML = ''; partsCard.hidden = true; return; }
   const a = analyse(s);
   const pct = Math.max(4, Math.min(100, (a.secondsLog10 + 1) / 18 * 100));
   fill.style.width = pct + '%';
   fill.style.background = a.secondsLog10 < 4 ? '#C0392B' : a.secondsLog10 < 9 ? '#FFC300' : '#2E8B57';
   timeEl.textContent = human(a.secondsLog10);
+  partsCard.hidden = false;
+  chips.innerHTML = chipsHtml(a.toks);
+  total.innerHTML = `Összesen ≈ ${bigNum(a.guessesLog10)} tipp – a részek tippjeinek szorzata.`;
   const items = [
-    [a.len >= 12, `Legalább 12 karakter (most: ${a.len})`],
+    [a.len >= 15, `Legalább 15 karakter (most: ${a.len})`],
     [a.has.lower, 'Van benne kisbetű'],
     [a.has.upper, 'Van benne nagybetű'],
     [a.has.digit, 'Van benne szám'],
     [a.has.sym, 'Van benne írásjel vagy különleges jel (pl. ! ? # -)'],
   ];
-  let html = items.map(([ok, t]) => `<li class="${ok ? 'ok' : 'no'}">${t}</li>`).join('');
-  if (a.word) html += `<li class="bad">Gyakori vagy kitalálható szó van benne: „${a.word}”</li>`;
-  if (a.year) html += '<li class="bad">Évszámnak látszó szám van benne – ezt a támadók elsőként próbálják</li>';
-  if (a.repeat) html += '<li class="bad">Ugyanaz a karakter háromszor egymás után</li>';
-  checks.innerHTML = html;
+  checks.innerHTML = items.map(([ok, t]) => `<li class="${ok ? 'ok' : 'no'}">${t}</li>`).join('')
+    + hints(a).map(([cls, t]) => `<li class="${cls}">${t}</li>`).join('');
 }
 
 document.getElementById('save').addEventListener('click', () => {
