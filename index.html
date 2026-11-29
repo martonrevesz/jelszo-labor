@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jelszó-labor – gyakorló oldal</title>
+<style>
+  :root { --ink:#001D3D; --mid:#003566; --gold:#FFC300; --soft:#FFF6D6; --line:#d9dee6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:#eef1f5; color:var(--ink); }
+  .warn { background:var(--gold); color:#000; text-align:center; font-weight:700; padding:8px 12px; font-size:15px; }
+  header { background:var(--ink); color:#fff; padding:14px 20px; font-size:22px; font-weight:800; }
+  header span { color:var(--gold); }
+  main { max-width:760px; margin:20px auto; padding:0 14px 40px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:14px; }
+  label { font-weight:700; display:block; margin-bottom:8px; }
+  .row { display:flex; gap:8px; }
+  input[type=text] { flex:1; font-size:22px; padding:10px 12px; border:2px solid var(--mid); border-radius:8px; font-family:Consolas, monospace; }
+  button { font-size:15px; padding:0 14px; border:2px solid var(--mid); background:#fff; color:var(--mid); border-radius:8px; cursor:pointer; font-weight:700; }
+  .bar { height:18px; background:#e3e8ef; border-radius:9px; overflow:hidden; margin:16px 0 8px; }
+  .fill { height:100%; width:0; transition:width .25s, background .25s; }
+  .time { font-size:24px; font-weight:800; margin:4px 0 2px; }
+  .sub { color:#5a6b80; font-size:14px; }
+  ul.checks { list-style:none; padding:0; margin:0; }
+  ul.checks li { padding:6px 0; border-bottom:1px solid #eef1f5; font-size:16px; }
+  ul.checks li:last-child { border-bottom:none; }
+  .ok::before { content:"✅ "; } .no::before { content:"⬜ "; } .bad::before { content:"⚠️ "; }
+  .bad { color:#C0392B; font-weight:700; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { background:var(--mid); color:#fff; }
+  td.t { font-weight:700; }
+  .note { font-size:13px; color:#5a6b80; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="warn">GYAKORLÓ OLDAL – SOHA ne írd be ide a valódi jelszavadat! Az oldal semmit nem küld el és nem ment el.</div>
+<header>Jelszó<span>labor</span></header>
+<main>
+  <section class="card">
+    <label for="pw">Írj be egy kitalált jelszót:</label>
+    <div class="row">
+      <input id="pw" type="text" autocomplete="off" spellcheck="false" placeholder="pl. Bodri2014">
+      <button id="save" title="Felírja a lenti táblázatba">Rögzít</button>
+    </div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div class="time" id="time">–</div>
+    <div class="sub">ennyi idő alatt találná ki egy erős számítógép, ha másodpercenként 10 milliárd próbálkozásra képes</div>
+  </section>
+
+  <section class="card">
+    <ul class="checks" id="checks"></ul>
+  </section>
+
+  <section class="card">
+    <table>
+      <thead><tr><th>Kipróbált jelszó</th><th>Hossz</th><th>Feltörési idő</th></tr></thead>
+      <tbody id="log"><tr><td colspan="3" class="sub">Nyomd meg a „Rögzít” gombot, hogy össze tudd hasonlítani a próbálkozásaidat.</td></tr></tbody>
+    </table>
+    <p class="note">A becslés leegyszerűsített: valódi támadók okosabban is próbálkoznak, ezért a valóságban a gyenge jelszavak még gyorsabban dőlnek el.</p>
+  </section>
+</main>
+<script>
+const COMMON = ['jelszo','jelszó','password','passw','qwert','asdf','123','abc','admin','szeret','bodri','bence','alma','cica','kutya','foci','iloveyou','minecraft','blokkvilag','blokkvilág','titok'];
+const RATE = 1e10;
+const pw = document.getElementById('pw'), fill = document.getElementById('fill'), timeEl = document.getElementById('time'),
+      checks = document.getElementById('checks'), log = document.getElementById('log');
+let logged = false;
+
+function analyse(s) {
+  const low = s.toLowerCase();
+  const has = { lower:/[a-záéíóöőúüű]/.test(s), upper:/[A-ZÁÉÍÓÖŐÚÜŰ]/.test(s), digit:/\d/.test(s), sym:/[^A-Za-z0-9áéíóöőúüűÁÉÍÓÖŐÚÜŰ\s]/.test(s), space:/\s/.test(s) };
+  let pool = (has.lower?26:0) + (has.upper?26:0) + (has.digit?10:0) + (has.sym?33:0) + (has.space?1:0);
+  if (/[áéíóöőúüűÁÉÍÓÖŐÚÜŰ]/.test(s)) pool += 9;
+  const word = COMMON.find(w => low.includes(w));
+  const year = /(19|20)\d\d/.test(s);
+  const repeat = /(.)\1\1/.test(s);
+  let len = [...s].length;
+  let effLen = len;
+  if (word) effLen -= word.length - 1;
+  if (year) effLen -= 3;
+  if (repeat) effLen -= 2;
+  effLen = Math.max(effLen, 0);
+  const log10 = effLen * Math.log10(Math.max(pool, 1)) - Math.log10(RATE);
+  return { has, len, word, year, repeat, secondsLog10: log10 };
+}
+
+function human(l) {
+  if (!isFinite(l) || l < -1) return 'azonnal (kevesebb mint 1 másodperc)';
+  const s = Math.pow(10, l);
+  const u = [[60,'másodperc'],[60,'perc'],[24,'óra'],[365,'nap'],[1e3,'év'],[1e3,'ezer év'],[1e3,'millió év'],[Infinity,'milliárd év']];
+  let v = s, i = 0;
+  while (i < u.length - 1 && v >= u[i][0]) { v /= u[i][0]; i++; }
+  if (i === u.length - 1 && v > 1e6) return 'több mint az univerzum kora 🌌';
+  return (v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v).toLocaleString('hu-HU')) + ' ' + u[i][1];
+}
+
+function render() {
+  const s = pw.value;
+  if (!s) { fill.style.width = '0'; timeEl.textContent = '–'; checks.innerHTML = ''; return; }
+  const a = analyse(s);
+  const pct = Math.max(4, Math.min(100, (a.secondsLog10 + 1) / 18 * 100));
+  fill.style.width = pct + '%';
+  fill.style.background = a.secondsLog10 < 4 ? '#C0392B' : a.secondsLog10 < 9 ? '#FFC300' : '#2E8B57';
+  timeEl.textContent = human(a.secondsLog10);
+  const items = [
+    [a.len >= 12, `Legalább 12 karakter (most: ${a.len})`],
+    [a.has.lower, 'Van benne kisbetű'],
+    [a.has.upper, 'Van benne nagybetű'],
+    [a.has.digit, 'Van benne szám'],
+    [a.has.sym, 'Van benne írásjel vagy különleges jel (pl. ! ? # -)'],
+  ];
+  let html = items.map(([ok, t]) => `<li class="${ok ? 'ok' : 'no'}">${t}</li>`).join('');
+  if (a.word) html += `<li class="bad">Gyakori vagy kitalálható szó van benne: „${a.word}”</li>`;
+  if (a.year) html += '<li class="bad">Évszámnak látszó szám van benne – ezt a támadók elsőként próbálják</li>';
+  if (a.repeat) html += '<li class="bad">Ugyanaz a karakter háromszor egymás után</li>';
+  checks.innerHTML = html;
+}
+
+document.getElementById('save').addEventListener('click', () => {
+  const s = pw.value; if (!s) return;
+  const a = analyse(s);
+  if (!logged) { log.innerHTML = ''; logged = true; }
+  const tr = document.createElement('tr');
+  const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; return c; };
+  tr.append(td(s), td(a.len), td(human(a.secondsLog10), 't'));
+  log.prepend(tr);
+});
+pw.addEventListener('input', render);
+pw.addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('save').click(); });
+</script>
+</body>
+</html>
